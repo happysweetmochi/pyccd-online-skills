@@ -321,13 +321,12 @@ try {
       const listData = JSON.parse(listRaw)
       const first = listData.skills?.[0]
       const q = first?.keywords?.[0] || first?.skill_id || 'example'
-      const searchRaw = await callTool('skill_search', { q, revision: listData.revision, mode: 'lexical', limit: 5 })
+      const searchRaw = await callTool('skill_search', { q, mode: 'lexical', limit: 5 })
       const searchData = JSON.parse(searchRaw)
       let readSummary = null
       if (first?.skill_id) {
         const readRaw = await callTool('skill_read', {
           skill_id: first.skill_id,
-          revision: listData.revision,
           max_chars: 400
         })
         const readData = JSON.parse(readRaw)
@@ -361,8 +360,7 @@ try {
       domain: opts.domain,
       severity: opts.severity,
       limit: opts.limit ? Number(opts.limit) : undefined,
-      cursor: opts.cursor,
-      revision: opts.revision
+      cursor: opts.cursor
     }
     const text = await withMcpSession(baseUrl, keyPath, ({ callTool }) => callTool('skill_list', args))
     console.log(text)
@@ -374,7 +372,6 @@ try {
       severity: opts.severity,
       limit: opts.limit ? Number(opts.limit) : undefined,
       cursor: opts.cursor,
-      revision: opts.revision,
       mode: opts.mode || 'lexical'
     }
     const text = await withMcpSession(baseUrl, keyPath, ({ callTool }) => callTool('skill_search', args))
@@ -387,8 +384,7 @@ try {
       file: opts.file,
       section: opts.section,
       max_chars: opts['max-chars'] ? Number(opts['max-chars']) : undefined,
-      offset: opts.offset ? Number(opts.offset) : undefined,
-      revision: opts.revision
+      offset: opts.offset ? Number(opts.offset) : undefined
     }
     const text = await withMcpSession(baseUrl, keyPath, ({ callTool }) => callTool('skill_read', args))
     console.log(text)
