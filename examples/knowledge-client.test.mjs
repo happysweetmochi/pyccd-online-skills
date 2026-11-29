@@ -116,8 +116,11 @@ test('published docs record the live release and do not carry secrets', () => {
     assert.match(text, /模板示例/);
     assert.match(text, /还没有同步/);
   }
-  assert.match(guide, /public_base_status/);
-  assert.match(guide, /online/);
+  assert.match(guide, /普通读取省略 `revision`/);
+  const skillClient = fs.readFileSync(path.join(root, 'examples/pyccd-online-knowledge/scripts/knowledge_mcp_client.mjs'), 'utf8');
+  for (const client of [example, skillClient]) {
+    assert.doesNotMatch(client, /EXPECTED_SERVER_VERSION|serverInfo\??\.version\s*[!=]==?/);
+  }
   for (const needle of [
     'QF-ENROLL-KS-V1',
     'knowledge',

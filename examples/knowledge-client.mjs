@@ -280,8 +280,8 @@ export async function runKnowledgeDemo({ base, name, expectPhrase, section, home
     params: { protocolVersion: protocol, capabilities: {}, clientInfo: { name: 'pyccd-knowledge-example', version: '0' } },
   }));
   const init = await call('POST', '/mcp', initBody, { accept, 'content-type': 'application/json' });
-  if (init.status !== 200 || init.json?.result?.serverInfo?.name !== 'qianfan-skill-readonly' || init.json?.result?.serverInfo?.version !== '1.1.8') {
-    throw stop('MCP initialize 不是 1.1.8 只读技能服务。停止。');
+  if (init.status !== 200 || !init.json?.result || init.json.error) {
+    throw stop('MCP initialize 失败。停止。');
   }
   const sessionHeader = init.headers['mcp-session-id'];
   const session = Array.isArray(sessionHeader) ? sessionHeader[0] : sessionHeader;
@@ -298,7 +298,7 @@ export async function runKnowledgeDemo({ base, name, expectPhrase, section, home
   const toolsBody = Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }));
   const tools = await call('POST', '/mcp', toolsBody, mcpHeaders);
   const toolNames = tools.json?.result?.tools?.map((tool) => tool.name);
-  if (tools.status !== 200 || toolNames?.join(',') !== 'skill_list,skill_search,skill_read') {
+  if (tools.status !== 200 || !['skill_list', 'skill_search', 'skill_read'].every(name => toolNames?.includes(name))) {
     throw stop('tools/list 不是三只读工具。停止。');
   }
   async function toolCall(id, toolName, args) {
@@ -364,8 +364,7 @@ export async function runKnowledgeDemo({ base, name, expectPhrase, section, home
 
   return {
     base_host: baseUrl.hostname,
-    deployment: publicOrigin ? 'public_1.1.8' : 'loopback',
-    knowledge_release: '1.1.8',
+    deployment: publicOrigin ? 'public' : 'loopback',
     public_endpoint_used: publicOrigin,
     secret_persisted: typeof home === 'string',
     api_key_logged: false,
@@ -385,8 +384,8 @@ export async function runKnowledgeDemo({ base, name, expectPhrase, section, home
     },
     mcp: {
       initialize_status: init.status,
-      server: init.json.result.serverInfo.name,
-      server_version: init.json.result.serverInfo.version,
+      server: init.json.result.serverInfo?.name,
+      server_version: init.json.result.serverInfo?.version,
       instructions_mention_qf_sig_v1: String(init.json.result.instructions || '').includes('QF-SIG-V1'),
       signed_label: 'QF-SIG-KS-V1',
       initialized_status: initialized.status,

@@ -8,7 +8,7 @@
 
 发布核验确认这些路径当时可用：`POST /v1/knowledge/enrollment/challenges`、`POST /v1/knowledge/enrollment/register`、`GET /skills`、`GET /skills/search`、`GET /skills/{skill_id}`，以及远程 `/mcp` 的 `skill_list`、`skill_search`、`skill_read`、GET 和 DELETE。注册规范串是 `QF-ENROLL-KS-V1`（第二行固定 `knowledge`），之后每次请求是 `QF-SIG-KS-V1`。用量池钥匙和知识钥匙互相返回 403 `wrong_key_purpose`。原有用量池的模型路径仍按原来的合同工作。
 
-2026-11-25 00:50:13 GMT，对源站的匿名只读 `GET /healthz` 返回 HTTP 200。正文里 `public_base_status` 是 `online`，`online_claim` 是 `operator_configured`，`planned_public_base` 是上述源站，`node` 是 `22.23.1`。该响应没有包版本号。`/healthz` 为 online 只说明运营把公网入口标成在线，不能单独代替知识路径的合同。知识挑战或 MCP `initialize` 若返回 404，或 `serverInfo.version` 不是 `1.1.8`，停止，不要改领用量池钥匙。
+日常查询不需要健康检查、列举所有工具或验证服务版本。知道条目 ID 就直接 `skill_read`；不知道则 `skill_search` 后按命中读正文。只在浏览目录时用 `skill_list`。
 
 接入时直接向该源站领取自己的知识钥匙。不需要先领用量池钥匙，也不需要找人手工发一把共用钥匙。
 
@@ -39,11 +39,11 @@
 
 遇到下面任一情况，结束这一次接入。不要自动重试成用量池注册，不要丢掉签名只填 URL 和钥匙，不要把密钥写进代码、Git 或日志。
 
-1. **端点与本文不符。** 知识挑战、注册、技能或 MCP 返回 404 `not_found`，或下文的字段、规范串、`serverInfo.version` 对不上。`/healthz` 仍显示 `online` 时也一样停止。
+1. **端点错误。** 必要的注册或 MCP 端点返回 404 时报告实际错误，不切换到用量池端点。
 2. **401。** 包括 `unauthorized`、`invalid_signature`、`key_mismatch`、`key_revoked`、`signature_stale`、`signature_replay`。不要重放同一个 nonce，不要改用 `sk-`。
 3. **403 `wrong_key_purpose`。** 两套钥匙互相拒绝。停止，不要更换用途。
 4. **403 `mcp_session_identity_mismatch` 或 `mcp_session_purpose_mismatch`。** 会话只属于创建它的那把知识钥匙。不要把会话交给另一把钥匙。
-5. **`initialize` 的 `serverInfo.version` 不是 `1.1.8`。** 本文签名只对应这一版。不要沿用本文去猜别的规范串。
+服务名、服务发布版本、工具顺序和额外返回字段不是停止条件；不要求模型报告版本。
 
 `initialize` 响应里的 `instructions` 在 1.1.8 源码中仍是这句话：
 
@@ -288,7 +288,7 @@ POST `/mcp`，不要带旧的会话头。
 - `protocolVersion`：请求的版本
 - `capabilities.tools.listChanged`：`false`
 - `serverInfo.name`：`qianfan-skill-readonly`
-- `serverInfo.version`：`1.1.8`
+- `serverInfo.version`：可用于排障，不参与是否允许读取的判断。
 - `instructions`：仍可能写着 `QF-SIG-V1`。忽略这句话，继续用 `QF-SIG-KS-V1`
 
 不支持的 `protocolVersion` 是 HTTP 400，JSON-RPC `-32602`。
@@ -334,7 +334,7 @@ POST `/mcp`。这是通知，**没有** `id`。带上会话头和协议头，Acc
 
 未知工具是 HTTP 200 加 JSON-RPC `-32602`。未知方法是 HTTP 200 加 `-32601`。JSON 解析失败是 HTTP 400 加 `-32700`。
 
-一次完整读取是：`skill_list` 拿到 `revision` 和 `skill_id`，`skill_search` 用普通词法找到 `file` 和 `section`，`skill_read` 带上同一个 `revision` 读原文。
+普通读取省略 `revision` 获取最新内容。仅在需要一致分页或复现指定快照时携带 `revision`；不需要把它写进回答。
 
 ### 5. GET 会话
 
@@ -373,4 +373,4 @@ node examples/knowledge-client.mjs --base https://qianfan.43-164-130-42.sslip.io
 node --test examples/knowledge-client.test.mjs
 ```
 
-样本若看到 404、401、403 `wrong_key_purpose`，或 `serverInfo.version` 不是 `1.1.8`，会停止，不会改去领取用量池钥匙。
+样本若遇到鉴权或协议调用错误，报告实际失败原因，不会改用用量池钥匙。
