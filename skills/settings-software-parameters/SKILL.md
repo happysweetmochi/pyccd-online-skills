@@ -3,13 +3,15 @@ id: settings-software-parameters
 domain: software
 title: 软件设置：软件参数的参数与生效条件
 description: 说明软件参数中统一规格参数入口、PLC权限跟随、等级码、人员姓名等设置的用途、限制和定位方法。
-keywords: ["软件参数","software-parameters","统一规格参数入口","PLC权限跟随","等级码","人员姓名"]
+keywords: ["软件参数","software-parameters","统一规格参数入口","PLC权限跟随","等级码","人员姓名","plc-permissions","PLC权限跟随映射"]
 severity: info
 updated: "2026-12-07"
 alert: ""
 ---
 
 # 主页 → 软件设置 → 软件参数
+
+配置映射请进入本页 → PLC 权限跟随设置。用户菜单是同一编辑器的快捷方式，plc-permissions 仅为兼容别名。没有软件设置权限时按现场实际可用菜单指路。
 
 | 页面字段 | 用途、范围及生效条件 |
 |---|---|

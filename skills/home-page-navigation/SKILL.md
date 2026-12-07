@@ -3,9 +3,9 @@ id: home-page-navigation
 domain: software
 title: 主页导航与现场问题分流
 description: 区分可直接导航的窗口与人工入口，查询监控、日志和图片列表，判断存图与判定问题应去哪里排查。
-keywords: ["主页","机台号","高亮","导航","维护数据同步","日志","调试不存图"]
+keywords: ["主页","机台号","高亮","导航","维护数据同步","日志","调试不存图","节点存图","存图设置","save-settings","异步存图目录容量"]
 severity: info
-updated: "2026-11-29"
+updated: "2026-12-07"
 alert: ""
 ---
 
@@ -13,17 +13,32 @@ alert: ""
 
 适用于 PyCCD 运行检测的主窗口。页面可见性受插件、算法类型、权限、源码或 EXE 版本及开发模式影响，以当前实例实际登记为准。
 
+## 存图和清理：按意图只推荐一个入口
+
+新建算法、设计存图参数或给出调参建议，一律采用新版标准异步存图参数。全局调用来源、待写内存和默认编码看“软件设置 → 存图服务”；具体节点保存什么、何时保存看“检测 → 存图设置”；新配置的磁盘容量管理看“软件设置 → 磁盘清理”主面板。旧版异步存图仅少数存量功能使用，不作为新方案或备用推荐。只有明确维护旧功能时才解释旧目录配额，不要求两边同时配置。
+
+| 用户问法 | 当前入口 | 操作范围 |
+|---|---|---|
+| “存图管理在哪？管道能存，调试不存，待写内存怎么调？” | 软件设置 → 存图服务（settings / image-save） | 调用来源开关和队列缓冲。旧“文件 → 存图管理”、save-manager 只是兼容别名。 |
+| “老异步目录配额、每目录删除量、容量检查间隔在哪？” | 软件设置 → 磁盘清理 → 异步存图目录容量 | 在子窗单独“保存并应用”。存图服务也可跳转，不是另一份配置。 |
+| “硬盘监控自动启动、扫描间隔、立即清理在哪？” | 软件设置 → 磁盘清理（settings / disk-cleanup）主面板 | 常规清理，不进入异步容量子窗。立即清理会实际删除文件。 |
+| “只改一个节点的 NG 存图、格式、缩放或目录？” | 检测 → 存图设置（save-settings） | 按算法和节点调整业务策略。统一设置不改目录、图像来源或服务开关。 |
+
+只说“容量”时先区分待写内存和磁盘占用。只说“目录清理”时确认是老异步配额还是常规监控。两套后台清理仍独立，不迁移、不互相代替。只想查积压或失败原因时看后台监控或日志，不改配置。
+
+PLC 权限跟随映射统一指向软件设置 → 软件参数 → PLC 权限跟随设置。用户菜单是同一编辑器的快捷入口，plc-permissions 仅为兼容别名。没有软件设置权限时按当前可用菜单指路。专用控件优先，高级设置只用于未适配字段。页面归并没有增加写权限。
+
 ## 先决定 Agent 能做到哪一步
 
 | 用户意图 | Agent 可以做 | 不要做 |
 |---|---|---|
-| 打开主页、软件设置、后台监控、日志 | 先 `pyccd hosts` 选对宿主，再 `pyccd app page catalog --host HOST`。当前四个 key：`main`、`settings`、`monitor`、`logs`。例如 `pyccd app page open --host HOST --key settings --section machine` | 不把某个调试页的 session_id 当 HOST；不要把本文的中文页名拼成新 key |
+| 打开主页、软件设置、后台监控、日志 | 先 `pyccd hosts` 选对宿主，再 `pyccd app page catalog --host HOST`。常见 key 有`main`、`settings`、`monitor`、`logs`。例如 `pyccd app page open --host HOST --key settings --section machine` | 不把某个调试页的 session_id 当 HOST；不要把本文的中文页名拼成新 key |
 | 指给人看设置项 | `pyccd app settings search --host HOST --keyword 机台号`，取返回 ID，再 `pyccd app settings highlight --host HOST --id machine.number`。会打开设置、切分区、滚动并框选约 5 秒 | 搜索返回标识和标签，不是当前值；没有写设置或代按保存的接口。未登记控件只给人工路径 |
 | 查后台、日志、修改记录 | `pyccd app monitor query --host HOST` 先列行，按返回的精确名称用 `--name` 查询；`logs query`、`changes query` 可直接查，不必先打开窗口 | 查询不是启动服务、清日志或导出全量档案；分页按 next_offset 继续 |
 | 查图片、选图片 | `pyccd app files query --host HOST` 查**当前列表**；用其中完整路径 `pyccd app files select --host HOST --path 路径`，再查选中项 | 不是递归扫硬盘，也不是开始检测。主页执行忙时不要替用户停止 |
-| 找到已经打开的窗口 | 导航页用 `app page list/focus/close` 和真实 page_id；已登记的窗口另可走原有宿主 UI 枚举/置前协议 | 枚举/置前不是创建任意菜单页面。除四个 key 外，下文给的是**人工入口**，除非另外有专用协议。不要说“已打开” |
+| 找到已经打开的窗口 | 导航页用 `app page list/focus/close` 和真实 page_id；已登记的窗口另可走原有宿主 UI 枚举/置前协议 | 枚举/置前不是创建任意菜单页面。仅在目录已登记或另有专用协议时调用。打开父页不代表已打开子窗 |
 
-可直接定位的 section 只有 `settings/machine`、`monitor/maintenance-sync`。软件设置另需 software.configure；收到 waiting_for_user 请用户处理模态框或未保存修改，busy 不抢占生产，unsupported 不模拟点击。关闭导航页不能退出主程序。
+按当前目录选择 key 和 section。设置值用 app settings read，定位控件用 search 和 highlight。软件设置另需 software.configure；收到 waiting_for_user 请用户处理模态框或未保存修改，busy 不抢占生产，unsupported 不模拟点击。关闭导航页不能退出主程序。
 
 ## 现场问题怎么分流
 
