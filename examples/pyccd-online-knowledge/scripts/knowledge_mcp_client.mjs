@@ -1,15 +1,17 @@
 #!/usr/bin/env node
-// Standalone direct Streamable HTTP MCP client for PyCCD Online Knowledge Base (Antigravity Global Skill).
+// Standalone direct Streamable HTTP MCP client for PyCCD Online Knowledge Base.
 // Protocol: QF-ENROLL-KS-V1 + QF-SIG-KS-V1 (Ed25519), zero third-party deps, NO local MCP server, NO usage-pool key.
 import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import os from 'node:os'
 import { dirname, join } from 'node:path'
 
 const DEFAULT_BASE_URL = process.env.PYCCD_KNOWLEDGE_BASE_URL || 'https://qianfan.43-164-130-42.sslip.io'
-const DEFAULT_KEY_PATH =
-  process.env.AGY_KNOWLEDGE_KEY_PATH ||
-  join(os.homedir(), '.gemini', 'config', 'knowledge-auth', 'agy-knowledge-key.json')
+const existingPath = join(os.homedir(), '.gemini', 'config', 'knowledge-auth', 'agy-knowledge-key.json')
+const preferredPath = join(os.homedir(), '.pyccd', 'knowledge', 'credentials.json')
+const DEFAULT_KEY_PATH = process.env.PYCCD_KNOWLEDGE_KEY_PATH || process.env.AGY_KNOWLEDGE_KEY_PATH ||
+  (existsSync(preferredPath) || !existsSync(existingPath) ? preferredPath : existingPath)
 const MCP_PROTOCOL_VERSION = '2025-03-26'
 const EMPTY_BODY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
 
@@ -71,7 +73,7 @@ function parseMcpBody(rawText, contentType) {
   return JSON.parse(trimmed)
 }
 
-async function loadOrEnrollKey(baseUrl, keyPath) {
+async function loadOrEnrollKey(baseUrl, keyPath, enroll = false) {
   const base = normalizeBase(baseUrl)
   try {
     const raw = await readFile(keyPath, 'utf8')
@@ -82,16 +84,21 @@ async function loadOrEnrollKey(baseUrl, keyPath) {
       rec.keyId?.startsWith('ksk_') &&
       rec.apiKey?.startsWith('skk-') &&
       rec.privateKeyPem &&
-      normalizeBase(rec.baseUrl) === base
+      rec.baseUrl && normalizeBase(rec.baseUrl) === base
     ) {
       return rec
     }
-  } catch {
-    // Enroll a fresh independent knowledge key
+    throw new Error('知识凭据不完整、用途或站点不符；请核对 --key，不覆盖原文件')
+  } catch (err) {
+    if (err.code !== 'ENOENT') {
+      if (err instanceof SyntaxError) throw new Error('知识凭据格式损坏，请恢复原文件；未重新注册')
+      throw err
+    }
+    if (!enroll) throw new Error('未找到知识凭据。先核对 --key，仅首次接入执行 enroll')
   }
 
   const host = String(os.hostname() || 'win').replace(/[^A-Za-z0-9-]/g, '').slice(0, 16) || 'win'
-  const displayName = `antigravity-kb-${host}-${randomBytes(3).toString('hex')}`
+  const displayName = `${agentName}-kb-${host}-${randomBytes(3).toString('hex')}`
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
   const publicKeyB64 = publicKey.export({ format: 'jwk' }).x
   const privateKeyPem = privateKey.export({ format: 'pem', type: 'pkcs8' }).toString()
@@ -151,7 +158,7 @@ async function loadOrEnrollKey(baseUrl, keyPath) {
     enrolledAt: new Date().toISOString()
   }
   await mkdir(dirname(keyPath), { recursive: true })
-  await writeFile(keyPath, JSON.stringify(record, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 })
+  await writeFile(keyPath, JSON.stringify(record, null, 2) + '\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' })
   return record
 }
 
@@ -196,7 +203,7 @@ async function withMcpSession(baseUrl, keyPath, fn) {
       params: {
         protocolVersion: MCP_PROTOCOL_VERSION,
         capabilities: {},
-        clientInfo: { name: 'antigravity-knowledge-client', version: '1.0.0' }
+        clientInfo: { name: agentName, version: '1.0.0' }
       }
     }),
     'utf8'
@@ -302,10 +309,11 @@ function parseCliArgs(argv) {
 const { cmd, opts } = parseCliArgs(process.argv.slice(2))
 const baseUrl = opts.base || DEFAULT_BASE_URL
 const keyPath = opts.key || DEFAULT_KEY_PATH
+const agentName = opts.name || process.env.PYCCD_KNOWLEDGE_AGENT || 'pyccd-agent'
 
 try {
   if (cmd === 'enroll') {
-    const rec = await loadOrEnrollKey(baseUrl, keyPath)
+    const rec = await loadOrEnrollKey(baseUrl, keyPath, true)
     console.log(
       JSON.stringify(
         { ok: true, purpose: rec.purpose, keyId: rec.keyId, nameDisplay: rec.nameDisplay, baseUrl: rec.baseUrl },
@@ -314,47 +322,18 @@ try {
       )
     )
   } else if (cmd === 'verify') {
-    await withMcpSession(baseUrl, keyPath, async ({ rec, serverInfo, callRpc, callTool }) => {
-      const toolsRes = await callRpc('tools/list')
-      const toolNames = (toolsRes?.tools || []).map((t) => t.name)
-      const listRaw = await callTool('skill_list', { limit: 10 })
-      const listData = JSON.parse(listRaw)
-      const first = listData.skills?.[0]
-      const q = first?.keywords?.[0] || first?.skill_id || 'example'
-      const searchRaw = await callTool('skill_search', { q, mode: 'lexical', limit: 5 })
-      const searchData = JSON.parse(searchRaw)
-      let readSummary = null
-      if (first?.skill_id) {
-        const readRaw = await callTool('skill_read', {
-          skill_id: first.skill_id,
-          max_chars: 400
-        })
-        const readData = JSON.parse(readRaw)
-        readSummary = {
-          skill_id: readData.skill_id,
-          file: readData.file,
-          revision: readData.revision,
-          textLength: readData.text?.length || 0
-        }
-      }
-      console.log(
-        JSON.stringify(
-          {
-            ok: true,
-            keyId: rec.keyId,
-            nameDisplay: rec.nameDisplay,
-            serverInfo,
-            tools: toolNames,
-            revision: listData.revision,
-            skillCount: listData.skills?.length || 0,
-            searchHits: searchData.results?.length || 0,
-            readSummary
-          },
-          null,
-          2
-        )
-      )
+    const evidence = await withMcpSession(baseUrl, keyPath, async ({ callTool }) => {
+      const q = opts.q || '软件设置'
+      const search = JSON.parse(await callTool('skill_search', { q, limit: 3 }))
+      const hit = search.results?.find(item => item.skill_id)
+      if (!hit) throw new Error('没有命中可读条目，换 --q 重试；未完成验证')
+      const read = JSON.parse(await callTool('skill_read', { skill_id: hit.skill_id }))
+      if (read.skill_id && read.skill_id !== hit.skill_id) throw new Error('读取条目与命中不符')
+      const body = read.text?.trim().replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').replace(/^#+\s+.*$/gm, '').trim()
+      if (!body) throw new Error('未读到非空正文，未完成验证')
+      return { ok: true, mode: 'signed-client', skill_id: hit.skill_id, title: hit.title, excerpt: body.slice(0, 240) }
     })
+    console.log(JSON.stringify(evidence))
   } else if (cmd === 'list') {
     const args = {
       domain: opts.domain,
