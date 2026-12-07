@@ -40,4 +40,23 @@ alert: ""
 
 选对主程序 HOST，无需调试页。搜索和高亮需要 software.configure。搜索返回 items 的 id、section、label，不含当前值。仅用本次唯一匹配的 id 替换 ID；重名先消歧。没有匹配不代表没有设置，按实际目录打开分区并指出控件名。高亮和打开分区二选一。
 
-用户问本机数值时，可用现有页面截图查看目标控件，仅读取可见内容，说明是否可能是草稿；无法确认就说明未知。不要据此自动提交设置、关闭保护、点击立即清理或直接改配置文件。
+## 读取本机设置实际值
+
+优先直接读主程序，不必打开设置窗口或截图。需要 software.configure。先用 pyccd hosts 选择 HOST。以下命令任选一种：
+
+    pyccd app settings read --host HOST --ids save.pipeline,performance.opencv
+    pyccd app settings read --host HOST --section 存图服务
+    pyccd app settings read --host HOST --section image-memory --target "算法名称"
+    pyccd app settings read --host HOST --ids disk.directory,disk.capacity --target "#2"
+
+ids（最多 64 个）和 section 二选一。不知道 ID 就按分区读，中文标题或英文标识均可。读取 ID 不保证能高亮。target 对动态行按完整名称匹配，目录也可用完整路径或从 1 开始的行号；静态项不按目标过滤。同名列出全部，不擅自选第一行。默认每页 100，next_offset 非空时沿用原条件加 --offset 续读，检查 uncovered 和 coverage。
+
+按问题读 items[].sources，保留单位和目标：
+- “保存了多少”看 committed（主窗已提交，非重新读磁盘）。
+- “现在实际用多少”看 runtime。没有独立证据就说无法确认，不能拿其他来源替代。
+- “正在编辑什么”看 draft（可见表单）；“出厂默认多少”看 default。
+- 仅 status=available 时引用 value。false、0、空字符串也是值。session_only 表示仅本次运行；pending_restart 为 null 不代表无需重启。
+
+例：OpenCV 已提交 8、运行 4、草稿 12，且 pending_restart=true，应答“当前用 4，已提交 8 待重启，12 仍是草稿”。
+
+仅覆盖已登记字段，不读取凭据、实时 PLC 或任意高级树。旧宿主不支持时先确认版本并重启；截图最多证明可见表单值，不能证明运行值。禁止绕过权限。不代提交、关闭保护或执行清理。
